@@ -1,0 +1,62 @@
+{
+  "swagger": "2.0",
+  "info": { "title": "Clinic Equipment Validation", "description": "Validates equipment requests (fictional clinic demo).", "version": "1.0.0" },
+  "host": "<your-function-app>.azurewebsites.net",
+  "basePath": "/api",
+  "schemes": ["https"],
+  "consumes": ["application/json"],
+  "produces": ["application/json"],
+  "paths": {
+    "/validate-equipment-request": {
+      "post": {
+        "operationId": "ValidateEquipmentRequest",
+        "summary": "Validate an equipment request",
+        "parameters": [
+          { "name": "x-correlation-id", "in": "header", "required": false, "type": "string", "x-ms-summary": "Correlation ID" },
+          { "name": "body", "in": "body", "required": true, "schema": { "$ref": "#/definitions/EquipmentRequest" } }
+        ],
+        "responses": {
+          "200": { "description": "Valid", "schema": { "$ref": "#/definitions/ValidResponse" } },
+          "default": { "description": "Invalid or error", "schema": { "$ref": "#/definitions/ErrorResponse" } }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "EquipmentRequest": {
+      "type": "object",
+      "required": ["requesterName", "department", "equipmentType", "quantity", "justification"],
+      "properties": {
+        "requesterName": { "type": "string", "x-ms-summary": "Requester name" },
+        "department": { "type": "string", "x-ms-summary": "Department" },
+        "equipmentType": { "type": "string", "x-ms-summary": "Equipment type" },
+        "quantity": { "type": "string", "x-ms-summary": "Quantity" },
+        "justification": { "type": "string", "x-ms-summary": "Justification" }
+      }
+    },
+    "ValidResponse": {
+      "type": "object",
+      "properties": {
+        "status": { "type": "string" },
+        "correlationId": { "type": "string" },
+        "normalized": { "type": "object", "properties": {
+          "requesterName": { "type": "string" }, "department": { "type": "string" },
+          "equipmentType": { "type": "string" }, "quantity": { "type": "integer" }, "justification": { "type": "string" } } },
+        "approval": { "type": "object", "properties": { "required": { "type": "boolean" }, "reason": { "type": "string" } } }
+      }
+    },
+    "ErrorResponse": {
+      "type": "object",
+      "properties": {
+        "status": { "type": "string" }, "correlationId": { "type": "string" },
+        "errors": { "type": "array", "items": { "type": "object", "properties": {
+          "field": { "type": "string" }, "code": { "type": "string" }, "message": { "type": "string" } } } },
+        "error": { "type": "object", "properties": { "code": { "type": "string" }, "message": { "type": "string" } } }
+      }
+    }
+  },
+  "securityDefinitions": {
+    "functionKey": { "type": "apiKey", "in": "header", "name": "x-functions-key" }
+  },
+  "security": [ { "functionKey": [] } ]
+}
