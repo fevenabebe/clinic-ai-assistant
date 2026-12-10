@@ -1,0 +1,159 @@
+{
+  "$comment": "DESIGN SPECIFICATION ONLY. This is NOT a Power Automate export and cannot be imported. It documents the flow's contract so it can be rebuilt in the designer. See equipment-request-flow.md.",
+  "name": "Submit Equipment Request",
+  "trigger": {
+    "type": "CopilotStudio.WhenAnAgentCallsTheFlow",
+    "inputs": {
+      "requesterName": "string",
+      "department": "string",
+      "equipmentType": "string",
+      "quantity": "string",
+      "justification": "string",
+      "submittedByUPN": "string"
+    }
+  },
+  "variables": {
+    "correlationId": {
+      "type": "string",
+      "init": "@{guid()}"
+    },
+    "outcome": {
+      "type": "string",
+      "init": "error"
+    },
+    "requestId": {
+      "type": "string",
+      "init": ""
+    },
+    "status": {
+      "type": "string",
+      "init": ""
+    },
+    "approvalRequired": {
+      "type": "string",
+      "init": "false"
+    },
+    "errorMessage": {
+      "type": "string",
+      "init": "The request could not be processed."
+    }
+  },
+  "scopes": {
+    "TRY": [
+      {
+        "name": "Validate_Equipment_Request",
+        "type": "CustomConnector.ValidateEquipmentRequest | HTTP POST",
+        "headers": {
+          "x-correlation-id": "@{variables('correlationId')}"
+        },
+        "body": {
+          "requesterName": "@{triggerBody()?['requesterName']}",
+          "department": "@{triggerBody()?['department']}",
+          "equipmentType": "@{triggerBody()?['equipmentType']}",
+          "quantity": "@{triggerBody()?['quantity']}",
+          "justification": "@{triggerBody()?['justification']}"
+        },
+        "retryPolicy": {
+          "type": "fixed",
+          "count": 2,
+          "interval": "PT5S"
+        },
+        "secureInputs": true,
+        "secureOutputs": true
+      },
+      {
+        "name": "Get_items_by_correlation",
+        "type": "SharePoint.GetItems",
+        "filter": "CorrelationId eq '@{variables('correlationId')}'"
+      },
+      {
+        "name": "Condition_not_duplicate",
+        "expression": "@equals(length(outputs('Get_items_by_correlation')?['body/value']), 0)",
+        "ifTrue": [
+          {
+            "name": "Create_item",
+            "type": "SharePoint.CreateItem",
+            "retryPolicy": "none",
+            "fields": {
+              "RequesterName": "normalized.requesterName",
+              "SubmittedByUPN": "@{triggerBody()?['submittedByUPN']}",
+              "Department": "normalized.department",
+              "EquipmentType": "normalized.equipmentType",
+              "Quantity": "normalized.quantity",
+              "Justification": "normalized.justification",
+              "CorrelationId": "@{variables('correlationId')}",
+              "ApprovalRequired": "approval.required",
+              "Status": "@{if(body('Parse_JSON')?['approval']?['required'],'Pending Approval','Submitted')}"
+            }
+          },
+          {
+            "name": "Compose_requestId",
+            "expression": "@{concat('EQ-', formatDateTime(utcNow(),'yyyyMMdd'), '-', padLeft(string(outputs('Create_item')?['body/ID']),4,'0'))}"
+          },
+          {
+            "name": "Update_item",
+            "type": "SharePoint.UpdateItem",
+            "retryPolicy": "none",
+            "fields": {
+              "Title": "@{outputs('Compose_requestId')}"
+            }
+          }
+        ],
+        "ifFalse": [
+          {
+            "name": "Reuse_existing",
+            "note": "read Title/Status from first item"
+          }
+        ]
+      },
+      {
+        "name": "Set_outcome_created",
+        "sets": {
+          "outcome": "created"
+        }
+      }
+    ],
+    "CATCH": {
+      "runAfter": [
+        "Failed",
+        "Skipped",
+        "TimedOut"
+      ],
+      "actions": [
+        {
+          "name": "Compose_statusCode",
+          "expression": "@actions('Validate_Equipment_Request')?['outputs']?['statusCode']"
+        },
+        {
+          "name": "Condition_422",
+          "expression": "@equals(outputs('Compose_statusCode'), 422)",
+          "ifTrue": {
+            "outcome": "invalid",
+            "errorMessage": "join of errors[].field + ': ' + errors[].message"
+          },
+          "ifFalse": {
+            "outcome": "error"
+          }
+        }
+      ]
+    }
+  },
+  "response": {
+    "type": "CopilotStudio.RespondToTheAgent",
+    "runAfter": [
+      "Succeeded",
+      "Failed",
+      "Skipped",
+      "TimedOut"
+    ],
+    "outputs": [
+      "outcome",
+      "requestId",
+      "status",
+      "approvalRequired",
+      "errorMessage",
+      "correlationId"
+    ]
+  },
+  "listSchema": "see sharepoint/document-library-design.md"
+}
