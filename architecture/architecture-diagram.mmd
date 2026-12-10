@@ -1,0 +1,45 @@
+flowchart LR
+    subgraph Users["Users (Microsoft Entra ID)"]
+        S["General staff<br/>SG-Clinic-Staff"]
+        A["Administrators<br/>SG-Clinic-Admins"]
+    end
+
+    subgraph Channel["Channel"]
+        T["Microsoft Teams<br/>or Demo website"]
+    end
+
+    subgraph CS["Microsoft Copilot Studio"]
+        AG["Agent<br/>instructions + topics"]
+        EQ["Topic: Equipment request<br/>collect, validate, confirm"]
+        KN["Generative answers<br/>SharePoint knowledge"]
+    end
+
+    subgraph SP["SharePoint Online - Clinic Operations site"]
+        GL["Library: General Procedures<br/>Staff + Admins can read"]
+        RL["Library: Restricted Administration<br/>Admins only - unique permissions"]
+        LST["List: Equipment Requests"]
+    end
+
+    subgraph PA["Power Automate"]
+        FL["Cloud flow<br/>Try / Catch / Finally scopes"]
+    end
+
+    subgraph AZ["Azure"]
+        CC["Custom connector<br/>or HTTP action"]
+        FN["Azure Function - Python<br/>POST /api/validate-equipment-request"]
+        AI["Application Insights<br/>logs without PII"]
+    end
+
+    S --> T
+    A --> T
+    T -->|"user identity (SSO)"| AG
+    AG --> KN
+    KN -->|"queries as the signed-in user"| GL
+    KN -.->|"admins only - enforced by SharePoint ACLs"| RL
+    AG --> EQ
+    EQ -->|"agent calls flow"| FL
+    FL --> CC --> FN
+    FN -->|"valid / invalid JSON"| FL
+    FL -->|"create item, set request ID"| LST
+    FL -->|"status + request ID"| EQ
+    FN --> AI
